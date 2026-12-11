@@ -35,7 +35,7 @@ export default function LoginPage({ onLogin }) {
       <div className="w-full max-w-xl rounded-xl bg-white ring-1 ring-slate-200 p-6">
         <div className="text-lg font-semibold text-slate-900">Login</div>
         <div className="mt-1 text-sm text-slate-600">
-          Sign in with your email and password.
+          Sign in with your email and PIN or password.
         </div>
 
         {error ? (
@@ -57,13 +57,14 @@ export default function LoginPage({ onLogin }) {
               />
             </Field>
 
-            <Field label="Password">
+            <Field label="PIN or password">
               <input
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
                 type="password"
                 autoComplete="current-password"
+                placeholder="6-digit PIN or password"
                 required
               />
             </Field>

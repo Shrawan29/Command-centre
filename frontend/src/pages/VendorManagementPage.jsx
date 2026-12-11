@@ -26,6 +26,20 @@ function clampScore(value) {
   if (!Number.isFinite(n)) return 0;
   return Math.min(100, Math.max(0, Math.round(n)));
 }
+// A sign-in credential is a 6-digit PIN or a password (mirrors backend
+// utils/credential.js). Easy PINs are refused when one is set.
+const CREDENTIAL_HINT = 'A 6-digit PIN, or a password';
+function credentialError(value) {
+  const s = String(value ?? '');
+  if (!/^\d{6}$/.test(s)) return '';
+  const d = [...s].map(Number);
+  const same = d.every((x) => x === d[0]);
+  const up = d.every((x, i) => i === 0 || x === d[i - 1] + 1);
+  const down = d.every((x, i) => i === 0 || x === d[i - 1] - 1);
+  return same || up || down
+    ? 'That PIN is too easy to guess — avoid the same digit repeated or a run like 123456'
+    : '';
+}
 
 // ─── design tokens ────────────────────────────────────────────────────────────
 function scoreRingColor(score) {
@@ -166,7 +180,7 @@ function VendorForm({ id, values, setters, disabled, onSubmit, scoreDisplay }) {
         <LightField label="Name"><LightInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Agency name" required disabled={disabled}/></LightField>
         {!isEdit && <LightField label="Email"><LightInput value={email} onChange={(e) => setEmail(e.target.value)} type="email" placeholder="contact@agency.com" required disabled={disabled}/></LightField>}
         <LightField label="Role"><LightInput value="agency (vendor)" readOnly disabled/></LightField>
-        <LightField label={isEdit ? 'Reset Password' : 'Password'} hint={isEdit ? 'Leave blank to keep current' : undefined}>
+        <LightField label={isEdit ? 'New PIN or password' : 'PIN or password'} hint={isEdit ? `${CREDENTIAL_HINT}. Leave blank to keep current` : CREDENTIAL_HINT}>
           <LightInput value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="••••••••" required={!isEdit} disabled={disabled}/>
         </LightField>
         {isEdit && scoreDisplay != null && (
@@ -473,7 +487,10 @@ export default function VendorManagementPage() {
   useEffect(() => { load(); }, []);
 
   async function onCreate(e) {
-    e.preventDefault(); setBusy(true); setError(''); setSuccess('');
+    e.preventDefault();
+    const credError = credentialError(password);
+    if (credError) { setSuccess(''); setError(credError); return; }
+    setBusy(true); setError(''); setSuccess('');
     try {
       await createUser({ name, email, role: 'agency', password, agencyType, contractValue: Number(contractValue || 0), engagementStart: engagementStart || null, engagementEnd: engagementEnd || null, primaryContact });
       setName(''); setEmail(''); setPassword(''); setAgencyType(''); setContractValue(''); setEngagementStart(''); setEngagementEnd(''); setPrimaryContact('');
@@ -497,6 +514,8 @@ export default function VendorManagementPage() {
 
   async function onSaveEdit(e) {
     e.preventDefault(); if (!editingId) return;
+    const credError = editPassword ? credentialError(editPassword) : '';
+    if (credError) { setSuccess(''); setError(credError); return; }
     setBusy(true); setError(''); setSuccess('');
     try {
       const payload = { name: editName, role: 'agency', agencyType: editAgencyType, contractValue: Number(editContractValue || 0), engagementStart: editEngagementStart || null, engagementEnd: editEngagementEnd || null, primaryContact: editPrimaryContact };

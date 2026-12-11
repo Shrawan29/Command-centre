@@ -1,8 +1,14 @@
 import { OAuth2Client } from "google-auth-library";
 import User from "../models/User.js";
 import bcrypt from "bcryptjs";
+import { credentialError } from "../utils/credential.js";
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+// 5 wrong PIN/password tries lock the account for 5 minutes. Kept on the user
+// record so it holds across restarts and server instances.
+const MAX_ATTEMPTS = 5;
+const LOCK_MINUTES = 5;
 
 export const googleAuth = async (req, res) => {
   try {
@@ -46,7 +52,7 @@ export const loginWithPassword = async (req, res) => {
     const { email, password } = req.body;
 
     if (!email || !password) {
-      return res.status(400).json({ message: "Email and password are required" });
+      return res.status(400).json({ message: "Email and PIN or password are required" });
     }
 
     const user = await User.findOne({ email }).select("+passwordHash");
@@ -55,9 +61,30 @@ export const loginWithPassword = async (req, res) => {
       return res.status(401).json({ message: "Invalid credentials" });
     }
 
-    const ok = await bcrypt.compare(password, user.passwordHash);
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      const minutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
+      return res.status(423).json({ message: `Too many attempts. Try again in ${minutes} minute(s)` });
+    }
+
+    // `password` is the PIN or password; both are checked the same way.
+    const ok = await bcrypt.compare(String(password), user.passwordHash);
     if (!ok) {
+      const after = await User.findByIdAndUpdate(
+        user._id,
+        { $inc: { failedAttempts: 1 } },
+        { returnDocument: "after" }
+      );
+      if ((after?.failedAttempts || 0) >= MAX_ATTEMPTS) {
+        await User.updateOne(
+          { _id: user._id },
+          { $set: { failedAttempts: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60 * 1000) } }
+        );
+      }
       return res.status(401).json({ message: "Invalid credentials" });
+    }
+
+    if (user.failedAttempts || user.lockedUntil) {
+      await User.updateOne({ _id: user._id }, { $set: { failedAttempts: 0, lockedUntil: null } });
     }
 
     const safeUser = {
@@ -98,7 +125,11 @@ export const bootstrapPasswordAuth = async (req, res) => {
 
     const { name, email, password, role } = req.body;
     if (!name || !email || !password) {
-      return res.status(400).json({ message: "name, email, and password are required" });
+      return res.status(400).json({ message: "name, email, and PIN or password are required" });
+    }
+    const credError = credentialError(password);
+    if (credError) {
+      return res.status(400).json({ message: credError });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);

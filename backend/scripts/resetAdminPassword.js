@@ -2,6 +2,7 @@ import dotenv from "dotenv";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import User from "../models/User.js";
+import { credentialError } from "../utils/credential.js";
 
 dotenv.config();
 
@@ -13,6 +14,11 @@ async function main() {
   const uri = process.env.MONGO_URI;
   if (!uri) {
     throw new Error("MONGO_URI is not set");
+  }
+
+  const credError = credentialError(PASSWORD);
+  if (credError) {
+    throw new Error(credError);
   }
 
   await mongoose.connect(uri);
@@ -27,6 +33,8 @@ async function main() {
         email: EMAIL,
         role: "admin",
         passwordHash,
+        failedAttempts: 0,
+        lockedUntil: null,
       },
     },
     { upsert: true, returnDocument: "after" }

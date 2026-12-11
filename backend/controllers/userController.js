@@ -1,5 +1,6 @@
 import User from "../models/User.js";
 import bcrypt from "bcryptjs";
+import { credentialError } from "../utils/credential.js";
 
 // @desc   Create or Login User (for now simple)
 export const createUser = async (req, res) => {
@@ -18,7 +19,11 @@ export const createUser = async (req, res) => {
     const { password } = req.body;
 
     if (!password) {
-      return res.status(400).json({ message: "Password is required" });
+      return res.status(400).json({ message: "PIN or password is required" });
+    }
+    const credError = credentialError(password);
+    if (credError) {
+      return res.status(400).json({ message: credError });
     }
 
     // Check if user already exists
@@ -26,6 +31,9 @@ export const createUser = async (req, res) => {
 
     if (user) {
       user.passwordHash = await bcrypt.hash(password, 10);
+      // A new PIN/password also lifts any wrong-try lock
+      user.failedAttempts = 0;
+      user.lockedUntil = null;
       if (role) user.role = role;
       if (name) user.name = name;
       if (googleId) user.googleId = googleId;
@@ -115,7 +123,14 @@ export const updateUser = async (req, res) => {
     if (engagementEnd !== undefined) next.engagementEnd = engagementEnd || null;
     if (primaryContact !== undefined) next.primaryContact = primaryContact;
     if (password) {
+      const credError = credentialError(password);
+      if (credError) {
+        return res.status(400).json({ message: credError });
+      }
       next.passwordHash = await bcrypt.hash(password, 10);
+      // A reset PIN/password also lifts any wrong-try lock
+      next.failedAttempts = 0;
+      next.lockedUntil = null;
     }
 
     const user = await User.findByIdAndUpdate(

@@ -68,6 +68,17 @@ const userSchema = new mongoose.Schema(
       min: 0,
       max: 100,
     },
+
+    // Wrong PIN/password tries; 5 in a row lock sign-in until lockedUntil.
+    failedAttempts: {
+      type: Number,
+      default: 0,
+    },
+
+    lockedUntil: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
